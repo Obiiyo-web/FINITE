@@ -1,5 +1,7 @@
 # Universal Agent Access Layer (UAAL)
 
+FINITE: Agents do not have control; they borrow it.
+
 A locally runnable MVP for temporary, policy-constrained AI-agent access. The implementation prioritises a real server-side authorization path rather than a static dashboard.
 
 ## Implemented in this MVP
