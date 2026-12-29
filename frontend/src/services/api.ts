@@ -1,4 +1,4 @@
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1'
+const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8000/api/v1' : '')
 let accessToken = sessionStorage.getItem('uaal_access_token') || ''
 let refreshToken = sessionStorage.getItem('uaal_refresh_token') || ''
 export const setTokens = (access: string, refresh: string) => {
@@ -8,6 +8,7 @@ export const setTokens = (access: string, refresh: string) => {
 export const clearTokens = () => { accessToken=''; refreshToken=''; sessionStorage.removeItem('uaal_access_token'); sessionStorage.removeItem('uaal_refresh_token') }
 export const getToken = () => accessToken
 async function send(path: string, options: RequestInit, token: string) {
+  if (!API) throw new Error('Backend API is not configured. Set VITE_API_URL in the deployment environment.')
   const headers = new Headers(options.headers || {})
   if (!(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
