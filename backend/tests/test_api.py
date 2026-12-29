@@ -25,6 +25,22 @@ def setup_live_fixture():
 def test_complete_badge_gateway_flow_and_default_deny():
     reset_db(); token,h,agent,report,hr=setup_live_fixture()
     issue=client.post('/api/v1/badges',headers=h,json={"agent_id":agent["id"],"task_id":"finance-close","ttl_seconds":600})
+    assert issue.status_code==201,issue.text
+    visitor_headers={"Authorization":f"Bearer {issue.json()['visitor_token']}"}
+    assert issue.json()['scopes']==[{"resource_id":report['id'],"operations":["read","search"]}]
+
+    allowed=client.post(f"/api/v1/gateway/resources/{report['id']}?operation=read",headers=visitor_headers)
+    assert allowed.status_code==200,allowed.text
+    assert allowed.json()['data']['content']=="Revenue and costs"
+
+    searched=client.post(f"/api/v1/gateway/resources/{report['id']}?operation=search",headers=visitor_headers)
+    assert searched.status_code==200,searched.text
+    assert searched.json()['decision']=='allow'
+
+    unscoped=client.post(f"/api/v1/gateway/resources/{hr['id']}?operation=read",headers=visitor_headers)
+    assert unscoped.status_code==403
+    unauthenticated=client.post(f"/api/v1/gateway/resources/{report['id']}?operation=read")
+    assert unauthenticated.status_code==403
 
 def test_cross_tenant_resource_is_not_disclosed():
     from app.models.entities import Organization, Resource
@@ -139,6 +155,9 @@ def test_uploaded_resource_is_only_read_with_badge():
     assert read.json()['data']['encoding']=='base64'
 
 def test_integration_provider_sync_matrix(monkeypatch):
+    from app.core.database import SessionLocal
+    from app.models.entities import Resource
+
     reset_db()
     token=setup_workspace(); h={"Authorization":f"Bearer {token}"}
 
@@ -148,10 +167,10 @@ def test_integration_provider_sync_matrix(monkeypatch):
         def json(self): return self._payload
 
     def mock_get(url,**kwargs):
-        if "googleapis.com" in url:
-            return MockResponse({"files":[{"id":"g1","name":"Google file","mimeType":"text/plain"}]})
         if "gmail.googleapis.com" in url:
             return MockResponse({"messages":[{"id":"mail1"}]})
+        if "googleapis.com" in url:
+            return MockResponse({"files":[{"id":"g1","name":"Google file","mimeType":"text/plain"}]})
         if "api.github.com" in url:
             return MockResponse([{"id":1,"name":"repo","full_name":"workspace/repo"}])
         if "graph.microsoft.com" in url:
@@ -185,4 +204,6 @@ def test_integration_provider_sync_matrix(monkeypatch):
         sync=client.post(f"/api/v1/integrations/{connected.json()['id']}/sync",headers=h)
         assert sync.status_code==200,(provider,sync.text)
         assert sync.json()['synced']>=1,(provider,sync.text)
-        assert any(expected_external_id in str(x) for x in sync.json()['resource_ids'])
+        with SessionLocal() as db:
+            resources=db.query(Resource).filter(Resource.id.in_(sync.json()['resource_ids'])).all()
+            assert any((resource.metadata_json or {}).get('external_id')==expected_external_id for resource in resources),(provider,resources)

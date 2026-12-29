@@ -399,7 +399,10 @@ def sync_integration(integration_id:str, identity=Depends(current_identity), db:
                 existing=next((r for r in db.query(Resource).filter_by(organization_id=org_id(identity)).all()
                                if (r.metadata_json or {}).get("absolute_path") == item.get("absolute_path")),None)
             else:
-                existing=db.query(Resource).filter_by(organization_id=org_id(identity),name=item.get("name") or connection.name).first()
+                existing=next((r for r in db.query(Resource).filter_by(organization_id=org_id(identity)).all()
+                               if (r.metadata_json or {}).get("provider")==connection.provider
+                               and ((item.get("id") is not None and str((r.metadata_json or {}).get("external_id"))==str(item.get("id")))
+                                    or (item.get("id") is None and r.name==(item.get("name") or connection.name)))),None)
             if existing:
                 existing.metadata_json=metadata
                 existing.connection_status="connected"
